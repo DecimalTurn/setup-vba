@@ -1,0 +1,73 @@
+name: Office install timing
+
+# Compares three ways of installing the same Office configuration, each on
+# fresh runners (see https://github.com/DecimalTurn/TODO/issues/251):
+#
+#   choco       What action.yml does today: the office365proplus package.
+#   odt-latest  setup.exe straight from Microsoft's CDN, then /configure.
+#               Always the newest build, so only its signature can be checked.
+#   odt-pinned  The same SHA-256-pinned deployment tool that the Chocolatey
+#               package uses, then /configure. Separates the cost of the
+#               Chocolatey steps from the effect of the tool's version.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/office-install-timing]
+    paths:
+      - .github/workflows/install-timing.yml
+      - .github/benchmarks/**
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: ${{ matrix.method }} ${{ matrix.rep }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # rep comes first so that the methods are interleaved in the job queue.
+        rep: [1]
+        method: [choco, odt-latest, odt-pinned]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Office (${{ matrix.method }})
+        shell: pwsh
+        run: ./.github/benchmarks/Measure-OfficeInstall.ps1 -Method ${{ matrix.method }} -Rep ${{ matrix.rep }} -OutFile result.json
+
+      # The rest of the action must work the same whichever way Office got there.
+      - name: Set up VBA without installing Office
+        uses: ./
+        with:
+          install-office: "false"
+
+      - name: Check that every app starts
+        shell: pwsh
+        run: |
+          foreach ($app in "Excel", "Word", "PowerPoint", "Access") {
+            $com = New-Object -ComObject "$app.Application"
+            Write-Host "$app $($com.Version) build $($com.Build)"
+            $com.Quit()
+            [Runtime.InteropServices.Marshal]::ReleaseComObject($com) | Out-Null
+          }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: result-${{ matrix.method }}-${{ matrix.rep }}
+          path: result.json
+
+  summary:
+    needs: install
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+      - name: Summarize
+        run: python3 .github/benchmarks/summarize.py results | tee -a "$GITHUB_STEP_SUMMARY"
