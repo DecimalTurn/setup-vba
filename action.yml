@@ -48,7 +48,7 @@ runs:
         OFFICE_VERSION: ${{ inputs.office-version }}
         OFFICE_CHANNEL: ${{ inputs.office-channel }}
       run: |
-        ${{ github.action_path }}\scripts\Install-Office.ps1 `
+        & "${{ github.action_path }}\scripts\Install-Office.ps1" `
           -OfficeApps $env:OFFICE_APPS `
           -Language $env:OFFICE_LANGUAGE `
           -Version $env:OFFICE_VERSION `
@@ -58,4 +58,4 @@ runs:
       id: setup_vba
       shell: pwsh
       run: |
-        ${{ github.action_path }}\scripts\Setup-VBA.ps1 -OfficeApps "${{ inputs.office-apps }}"
+        & "${{ github.action_path }}\scripts\Setup-VBA.ps1" -OfficeApps "${{ inputs.office-apps }}"
