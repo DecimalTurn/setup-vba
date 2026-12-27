@@ -20,12 +20,28 @@ It performs three setup tasks:
   - Supported values: `Access`, `Excel`, `Outlook`, `PowerPoint`, `Publisher`, `Word`
 - `install-office` (default: `true`)
   - Set to `false` if Office is already installed on the runner.
-- `office-package` (default: `office365proplus`)
-  - Chocolatey package used when `install-office=true`.
+- `office-version` (default: the version pinned in [`scripts/office-versions.json`](scripts/office-versions.json))
+  - Exact Office version to install, for example `16.0.20625.20262`, or `latest` for the newest version in `office-channel`.
+  - The version must have been released in `office-channel`. See Microsoft's [update history](https://learn.microsoft.com/en-us/officeupdates/update-history-microsoft365-apps-by-date) for the versions in each channel.
+  - Office's automatic updates are turned off unless this is `latest`.
+- `office-channel` (default: `MonthlyEnterprise`)
+  - Update channel to install from: `BetaChannel`, `Current`, `CurrentPreview`, `MonthlyEnterprise`, `SemiAnnual` or `SemiAnnualPreview`.
+  - With any other channel than the default, the latest version is installed unless `office-version` is set.
+- `office-package` (deprecated)
+  - Ignored. Office is no longer installed with Chocolatey.
 - `office-language` (default: `""`)
-  - Language/locale code passed to the Chocolatey package when `install-office=true`. See Microsoft's [supported languages and culture codes](https://learn.microsoft.com/en-us/microsoft-365-apps/deploy/overview-deploying-languages-microsoft-365-apps#languages-culture-codes-and-companion-proofing-languages) for the complete list.
+  - Language/locale code of the Office installation when `install-office=true`. See Microsoft's [supported languages and culture codes](https://learn.microsoft.com/en-us/microsoft-365-apps/deploy/overview-deploying-languages-microsoft-365-apps#languages-culture-codes-and-companion-proofing-languages) for the complete list.
   - When unset or left empty, Office matches the OS language which on GitHub-hosted Windows runners is `en-US` making it the default.
   - Examples include `en-US` (English, United States), `en-GB` (English, United Kingdom), `fr-FR` (French, France), `fr-CA` (French, Canada), `de-DE` (German), `es-ES` (Spanish, Spain), `ja-JP` (Japanese), `pt-BR` (Portuguese, Brazil), and `zh-CN` (Chinese, Simplified). Culture codes are case-insensitive, so lowercase values such as `fr-fr` also work.
+
+## Pinned versions
+
+By default, a given release of this action always installs the same thing. [`scripts/office-versions.json`](scripts/office-versions.json) pins:
+
+- the [Office Deployment Tool](https://learn.microsoft.com/en-us/microsoft-365-apps/deploy/overview-office-deployment-tool), Microsoft's installer, which is downloaded from Microsoft and only run if its SHA-256 matches;
+- the Office version that it installs.
+
+Two monthly workflows open a pull request when Microsoft releases a newer version of either one.
 
 ## Example usage
 
@@ -79,7 +95,7 @@ on:
 
 ---
 
-> **💡 Offline / self-hosted runner?** If Office is already installed, set `install-office: false` to skip the Chocolatey install step.
+> **💡 Offline / self-hosted runner?** If Office is already installed, set `install-office: false` to skip the Office install step.
 
 > **🇫🇷 French locale?** Use `office-language: fr-fr` (or `fr-ca` for Canadian French) to install Office in French:
 > ```yaml

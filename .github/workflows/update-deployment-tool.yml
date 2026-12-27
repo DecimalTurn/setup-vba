@@ -1,0 +1,47 @@
+name: Update Office Deployment Tool
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Monthly, after Patch Tuesday (the 14th at the latest).
+    - cron: "17 6 16 * *"
+  # Dry run when the update logic itself changes.
+  pull_request:
+    paths:
+      - ".github/workflows/update-deployment-tool.yml"
+      - ".github/scripts/Update-DeploymentToolPin.ps1"
+      - ".github/scripts/Publish-PinUpdate.ps1"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write # To start the tests on the new branch.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Look for a newer version
+        id: update
+        shell: pwsh
+        run: |
+          ./.github/scripts/Update-DeploymentToolPin.ps1
+          git --no-pager diff
+
+      - name: Open a pull request
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.update.outputs.version }}
+        run: |
+          ./.github/scripts/Publish-PinUpdate.ps1 `
+            -Branch "update/deployment-tool" `
+            -Title "chore(deps): update Office Deployment Tool to $env:VERSION" `
+            -Body "Pins the version that Microsoft's [download page](https://www.microsoft.com/en-us/download/details.aspx?id=49117) currently offers. Its Authenticode signature was checked before its SHA-256 was recorded."

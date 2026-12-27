@@ -11,13 +11,21 @@ inputs:
     required: false
     default: "Excel,Word,PowerPoint,Access"
   install-office:
-    description: "Whether to install Microsoft Office via Chocolatey."
+    description: "Whether to install Microsoft Office with the Office Deployment Tool."
     required: false
     default: "true"
-  office-package:
-    description: "Chocolatey package used to install Office when install-office=true."
+  office-version:
+    description: "Exact Office version to install (e.g. 16.0.20625.20262), or 'latest' for the newest one in office-channel. Defaults to the version pinned in scripts/office-versions.json. Only used when install-office=true."
     required: false
-    default: "office365proplus"
+    default: ""
+  office-channel:
+    description: "Office update channel to install from: BetaChannel, Current, CurrentPreview, MonthlyEnterprise, SemiAnnual or SemiAnnualPreview. Defaults to MonthlyEnterprise. Any other channel installs its latest version unless office-version is set. Only used when install-office=true."
+    required: false
+    default: ""
+  office-package:
+    description: "Deprecated and ignored: Office is no longer installed with Chocolatey."
+    required: false
+    deprecationMessage: "office-package is ignored: setup-vba no longer installs Office with Chocolatey. Use office-version and office-channel instead."
   office-language:
     description: "Language/locale code for Office installation (e.g. fr-fr, de-de, es-es). Only used when install-office=true."
     required: false
@@ -33,92 +41,18 @@ runs:
   steps:
     - name: "Install Office"
       if: inputs.install-office == 'true'
-      id: install_office
-      shell: pwsh
-      run: |
-        $ErrorActionPreference = "Stop"
-
-        # Build the list of ODT ExcludeApp IDs to exclude (all apps NOT in office-apps).
-        # All known Click-to-Run app IDs that ship with O365ProPlusRetail:
-        $allOdtAppIds = @(
-          "Access", "Excel", "Groove", "Lync", "OneDrive", "OneNote",
-          "Outlook", "OutlookForWindows", "PowerPoint", "Publisher", "Teams", "Word"
-        )
-
-        # Map user-facing names to ODT IDs (they are the same, but case-insensitive matching).
-        $wantedRaw = "${{ inputs.office-apps }}" -split "," | ForEach-Object { $_.Trim() }
-        $wanted = @()
-        foreach ($raw in $wantedRaw) {
-          if (-not $raw) { continue }
-          $match = $allOdtAppIds | Where-Object { $_ -ieq $raw } | Select-Object -First 1
-          if ($match) { $wanted += $match }
-        }
-        if ($wanted.Count -eq 0) {
-          throw "No valid Office apps found in office-apps input. Valid IDs: $($allOdtAppIds -join ', ')"
-        }
-
-        $excludeIds = $allOdtAppIds | Where-Object { $_ -notin $wanted }
-        Write-Host "Installing Office apps:   $($wanted -join ', ')"
-        Write-Host "Excluding Office apps:    $($excludeIds -join ', ')"
-
-        # Generate ODT configuration XML with ExcludeApp elements.
-        $excludeXml = ($excludeIds | ForEach-Object { "      <ExcludeApp ID=`"$_`" />" }) -join "`n"
-        $languageId = "${{ inputs.office-language }}"
-        if (-not $languageId) { $languageId = "MatchOS" }
-
-        $configXml = @"
-        <Configuration>
-          <Add OfficeClientEdition="64" Channel="MonthlyEnterprise">
-            <Product ID="O365ProPlusRetail">
-              <Language ID="$languageId" />
-        $excludeXml
-            </Product>
-          </Add>
-          <Display Level="None" AcceptEULA="TRUE" />
-        </Configuration>
-        "@
-
-        $configPath = Join-Path $env:RUNNER_TEMP "odt-config.xml"
-        $configXml | Out-File -FilePath $configPath -Encoding utf8
-        Write-Host "ODT config written to: $configPath"
-        Write-Host "---- config.xml ----"
-        Write-Host $configXml
-        Write-Host "---------------------"
-
-        # Build choco params: ConfigPath is always set; Language is set separately
-        # only when the user explicitly provides it (ConfigPath handles MatchOS).
-        $chocoParams = "/ConfigPath:`"$configPath`""
-        $userLanguage = "${{ inputs.office-language }}"
-        if ($userLanguage) {
-          $chocoParams += " /Language:$userLanguage"
-        }
-
-        Write-Host "Running: choco install ${{ inputs.office-package }} -y --params `"$chocoParams`""
-        choco install "${{ inputs.office-package }}" -y --params "$chocoParams" | Tee-Object -Variable installOutput
-        $installExitCode = $LASTEXITCODE
-        if ($installExitCode -ne 0) {
-          $downloadFailure = [regex]::Match(($installOutput -join "`n"), "ERROR: Running \[[^\r\n]* /download [^\r\n]*Exit code was '(-?\d+)'")
-          if ($downloadFailure.Success) {
-            "download-exit-code=$($downloadFailure.Groups[1].Value)" >> $env:GITHUB_OUTPUT
-          }
-          exit $installExitCode
-        }
-
-    - name: "Display Chocolatey logs if install fails"
-      if: failure() && steps.install_office.outcome == 'failure'
       shell: pwsh
       env:
-        DOWNLOAD_EXIT_CODE: ${{ steps.install_office.outputs.download-exit-code }}
+        OFFICE_APPS: ${{ inputs.office-apps }}
+        OFFICE_LANGUAGE: ${{ inputs.office-language }}
+        OFFICE_VERSION: ${{ inputs.office-version }}
+        OFFICE_CHANNEL: ${{ inputs.office-channel }}
       run: |
-        if (Test-Path -Path "C:\ProgramData\chocolatey\logs\chocolatey.log") {
-          Write-Host "============ Chocolatey Log Contents ============"
-          Write-Host "Last 1000 lines of Chocolatey log:"
-          Get-Content -Path "C:\ProgramData\chocolatey\logs\chocolatey.log" -Tail 1000
-          Write-Host "============ End of Chocolatey Logs ============="
-        }
-        if ($env:DOWNLOAD_EXIT_CODE) {
-          Write-Host "::error::Office installer failed to download assets from Microsoft needed for Office installation (ODT exit code: $env:DOWNLOAD_EXIT_CODE)."
-        }
+        ${{ github.action_path }}\scripts\Install-Office.ps1 `
+          -OfficeApps $env:OFFICE_APPS `
+          -Language $env:OFFICE_LANGUAGE `
+          -Version $env:OFFICE_VERSION `
+          -Channel $env:OFFICE_CHANNEL
 
     - name: "Setup VBA environment"
       id: setup_vba

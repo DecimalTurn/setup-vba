@@ -1,0 +1,47 @@
+name: Update Office version
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Monthly, after Patch Tuesday (the 14th at the latest).
+    - cron: "37 6 16 * *"
+  # Dry run when the update logic itself changes.
+  pull_request:
+    paths:
+      - ".github/workflows/update-office-version.yml"
+      - ".github/scripts/Update-OfficeVersionPin.ps1"
+      - ".github/scripts/Publish-PinUpdate.ps1"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write # To start the tests on the new branch.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Look for a newer version
+        id: update
+        shell: pwsh
+        run: |
+          ./.github/scripts/Update-OfficeVersionPin.ps1
+          git --no-pager diff
+
+      - name: Open a pull request
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.update.outputs.version }}
+        run: |
+          ./.github/scripts/Publish-PinUpdate.ps1 `
+            -Branch "update/office-version" `
+            -Title "chore(deps): update default Office version to $env:VERSION" `
+            -Body "Pins the newest version in the default channel, according to Microsoft's [release list](https://clients.config.office.net/releases/v1.0/OfficeReleases)."

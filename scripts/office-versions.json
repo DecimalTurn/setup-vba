@@ -1,0 +1,11 @@
+{
+  "deploymentTool": {
+    "version": "16.0.20430.20146",
+    "url": "https://download.microsoft.com/download/6c1eeb25-cf8b-41d9-8d0d-cc1dbc032140/officedeploymenttool_20430-20146.exe",
+    "sha256": "AF1594121AB610CD8ABC3DD6FF0A504E0CBC6CE54372E5C3813926352D1179C6"
+  },
+  "office": {
+    "channel": "MonthlyEnterprise",
+    "version": "16.0.20625.20254"
+  }
+}

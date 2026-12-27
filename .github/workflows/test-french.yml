@@ -149,7 +149,7 @@ jobs:
 
           if (-not $foundFrench) {
             Write-Host "WARNING: Could not confirm French language in registry. This may be expected depending on where the language info is stored."
-            Write-Host "The install should still have succeeded - check Chocolatey logs for confirmation."
+            Write-Host "The install should still have succeeded - check the Install Office step for confirmation."
           } else {
             Write-Host "SUCCESS: French (fr-fr) language confirmed in Office installation."
           }

@@ -20,9 +20,15 @@ on:
 
 jobs:
   test-setup-vba:
+    name: test-setup-vba (${{ matrix.windows-version }}, ${{ matrix.office.name }})
     strategy:
+      fail-fast: false
       matrix:
         windows-version: [windows-2025]
+        office:
+          - { name: pinned default }
+          - { name: older version, version: "16.0.19127.20302" }
+          - { name: latest from another channel, version: latest, channel: Current }
     runs-on: ${{ matrix.windows-version }}
     timeout-minutes: 25
 
@@ -35,6 +41,22 @@ jobs:
         uses: ./
         with:
           office-apps: Excel,Word
+          office-version: ${{ matrix.office.version }}
+          office-channel: ${{ matrix.office.channel }}
+
+      - name: Validate Office version
+        shell: pwsh
+        env:
+          REQUESTED: ${{ matrix.office.version }}
+        run: |
+          $pinned = (Get-Content scripts/office-versions.json -Raw | ConvertFrom-Json).office.version
+          $config = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration"
+          Write-Host "Requested '$env:REQUESTED', pinned $pinned, installed $($config.VersionToReport)"
+          if ($env:REQUESTED -ne "latest") {
+            $expected = if ($env:REQUESTED) { $env:REQUESTED } else { $pinned }
+            if ($config.VersionToReport -ne $expected) { throw "Expected Office $expected." }
+            if ($config.UpdatesEnabled -ne "False") { throw "Office updates are not turned off." }
+          }
 
       - name: Validate action outputs
         shell: pwsh
@@ -117,4 +139,37 @@ jobs:
                 try { [System.Runtime.InteropServices.Marshal]::ReleaseComObject($com) | Out-Null } catch {}
               }
             }
+          }
+
+  test-rejected-installs:
+    runs-on: windows-2025
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate that bad installs are refused
+        shell: pwsh
+        run: |
+          function Assert-Throws([string]$expected, [scriptblock]$action) {
+            $message = $null
+            try { & $action } catch { $message = $_.Exception.Message }
+            if ($null -eq $message) { throw "Should have failed with: $expected" }
+            if ($message -notlike "*$expected*") { throw "Expected '$expected', got: $message" }
+            Write-Host "Refused as expected: $message"
+          }
+
+          $pins = Get-Content scripts/office-versions.json -Raw | ConvertFrom-Json
+          $pins.deploymentTool.sha256 = "0" * 64
+          $tampered = Join-Path $env:RUNNER_TEMP "tampered.json"
+          $pins | ConvertTo-Json | Out-File $tampered
+
+          Assert-Throws "SHA-256 mismatch" { ./scripts/Install-Office.ps1 -VersionsFile $tampered }
+          Assert-Throws "Invalid office-version" { ./scripts/Install-Office.ps1 -Version "2611" }
+          Assert-Throws "Unsupported office-channel" { ./scripts/Install-Office.ps1 -Channel "Monthly" }
+          Assert-Throws "Office installation failed" { ./scripts/Install-Office.ps1 -Version "16.0.99999.20000" }
+
+          if (Test-Path "HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration") {
+            throw "Office was installed."
           }
