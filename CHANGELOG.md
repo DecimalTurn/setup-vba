@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `office-version` and `office-channel` inputs to choose the Office version to install.
+- Monthly workflows that open a pull request when a newer Office Deployment Tool or Office version is available.
+
+### Changed
+
+- Office is now installed directly with the Office Deployment Tool instead of the `office365proplus` Chocolatey package, which takes about a minute less. The tool is pinned and its SHA-256 is checked before it runs.
+- The default Office version is now pinned instead of being the latest in the Monthly Enterprise Channel. Use `office-version: latest` for the previous behavior.
+
+### Deprecated
+
+- The `office-package` input is ignored.
+
 ## [0.3.0] - 2026-07-11
 
 ### Added
