@@ -96,7 +96,10 @@ if ($Method -eq "choco") {
         }
     }
     Write-Host "---- Chocolatey log lines that mention setup.exe or an exit code ----"
-    $log | Select-String "setup\.exe|exited with|officedeploymenttool" | ForEach-Object { Write-Host $_.Line }
+    # The runner image was built with Chocolatey, so skip the older lines.
+    $since = $start.ToString("yyyy-MM-dd HH:mm:ss")
+    $log | Where-Object { $_ -match "^\d{4}-\d\d-\d\d " -and $_.Substring(0, 19) -ge $since -and $_ -match "setup\.exe|officedeploymenttool" } |
+        ForEach-Object { Write-Host $_.Substring(0, [math]::Min(300, $_.Length)) }
     if (-not ($marks.Contains("download") -and $marks.Contains("configure"))) {
         Write-Host "::warning::Could not find the phases in the Chocolatey log."
     }
