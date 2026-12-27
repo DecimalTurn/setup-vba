@@ -14,7 +14,7 @@ jobs:
     runs-on: windows-2025
     steps:
       - name: "Checkout"
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: "Setup VBA Runtime"
         uses: DecimalTurn/setup-vba@797e4a232699a98507cb4411d5bea3697427ad57 # v0.3.0
         with:
@@ -27,7 +27,7 @@ jobs:
           source-dir: "./src"
         timeout-minutes: 20
       - name: "Upload Build Artifacts"
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: "upload"
         with:
           name: "VBA-Enabled-Documents"
@@ -35,7 +35,7 @@ jobs:
           if-no-files-found: warn
       - name: "Attestation"
         if: ${{ !github.event.repository.private }}
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: "VBA-Enabled-Documents"
           subject-digest: sha256:${{ steps.upload.outputs.artifact-digest }}
